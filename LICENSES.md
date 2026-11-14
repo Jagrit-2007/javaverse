@@ -40,13 +40,13 @@ This inventory documents the open-source licences of direct dependencies and bas
 
 ## Container Base Images
 
-| Image               | Tag / Digest                           | Upstream Licence           | Notes                                              |
-| :------------------ | :------------------------------------- | :------------------------- | :------------------------------------------------- |
-| `pgvector/pgvector` | `pg17`                                 | PostgreSQL / Apache-2.0    | PostgreSQL 17 with pgvector extension              |
-| `redis`             | `7-alpine`                             | BSD-3-Clause / Alpine base | Queue (`noeviction`) and cache (`allkeys-lru`)     |
-| `elestio/minio`     | `latest` (tagged `minio/minio:latest`) | AGPL-3.0                   | S3-compatible private storage                      |
-| `axllent/mailpit`   | `latest`                               | MIT                        | Development SMTP and testing webmail               |
-| `clamav/clamav`     | `stable`                               | GPL-2.0                    | Malware scanner (under optional profile `uploads`) |
+| Image                      | Tag / Digest                                                               | Upstream Licence              | Notes                                              |
+| :------------------------- | :------------------------------------------------------------------------- | :---------------------------- | :------------------------------------------------- |
+| `pgvector/pgvector`        | `pg17`                                                                     | PostgreSQL / Apache-2.0       | PostgreSQL 17 with pgvector extension              |
+| `redis`                    | `7-alpine`                                                                 | BSD-3-Clause / Alpine base    | Queue (`noeviction`) and cache (`allkeys-lru`)     |
+| `cgr.dev/chainguard/minio` | `@sha256:0f9fda72fbc6bd3560ea903aec2ceefa20f6ba82628d67656f37fb370c39ae9c` | AGPL-3.0 (MinIO) / Wolfi base | Chainguard distroless S3 storage, digest-pinned    |
+| `axllent/mailpit`          | `latest`                                                                   | MIT                           | Development SMTP and testing webmail               |
+| `clamav/clamav`            | `stable`                                                                   | GPL-2.0                       | Malware scanner (under optional profile `uploads`) |
 
 ## Pinned External Security & CI Tools
 

@@ -2,16 +2,17 @@ name: CI
 
 on:
   push:
-    branches: [main, phase/*]
+    branches: [main, phase/*, fix/*]
   pull_request:
-    branches: [main, phase/*]
+    branches: [main, phase/*, fix/*]
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     env:
       CI: 'true'
-      DATABASE_URL: 'postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse?schema=public'
+      DATABASE_URL: 'postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse_test?schema=public'
+      DATABASE_URL_TEST: 'postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse_test?schema=public'
       REDIS_QUEUE_URL: 'redis://127.0.0.1:6379'
       REDIS_CACHE_URL: 'redis://127.0.0.1:6380'
       SESSION_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' # gitleaks:allow
@@ -55,12 +56,15 @@ jobs:
       - name: Run strict type checking
         run: pnpm typecheck
 
+      - name: Pull CI infrastructure images
+        run: docker compose -f infra/docker-compose.yml pull postgres redis-queue redis-cache mailpit minio
+
       - name: Start CI infrastructure
-        run: docker compose -f infra/docker-compose.yml up -d postgres redis-queue redis-cache mailpit
+        run: docker compose -f infra/docker-compose.yml up -d postgres redis-queue redis-cache mailpit minio
 
       - name: Wait for CI infrastructure health
         run: |
-          echo "Waiting for services to become healthy..."
+          echo "Waiting for PostgreSQL, Redis, and Mailpit to become healthy..."
           TIMEOUT=60
           ELAPSED=0
           SERVICES=("javaverse-postgres" "javaverse-redis-queue" "javaverse-redis-cache" "javaverse-mailpit")
@@ -75,29 +79,61 @@ jobs:
               fi
             done
             if [ "$ALL_HEALTHY" = true ]; then
-              echo "All services healthy after ${ELAPSED}s"
-              exit 0
+              echo "PostgreSQL, Redis, and Mailpit healthy after ${ELAPSED}s"
+              break
             fi
             sleep 2
             ELAPSED=$((ELAPSED + 2))
           done
 
-          echo "ERROR: Timed out waiting for services to become healthy after ${TIMEOUT}s"
-          docker compose -f infra/docker-compose.yml ps
-          docker compose -f infra/docker-compose.yml logs
-          exit 1
+          if [ "$ALL_HEALTHY" != true ]; then
+            echo "ERROR: Timed out waiting for core infrastructure after ${TIMEOUT}s"
+            docker compose -f infra/docker-compose.yml ps
+            docker compose -f infra/docker-compose.yml logs
+            exit 1
+          fi
 
-      - name: Apply database migrations
-        run: pnpm --filter @javaverse/db migrate:deploy
+          echo "Waiting for MinIO readiness on host port 9000..."
+          curl --fail --silent --show-error \
+            --retry 30 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            http://127.0.0.1:9000/minio/health/ready
+          echo "MinIO is ready on port 9000"
 
-      - name: Seed deterministic test limits
-        run: pnpm --filter @javaverse/db seed
+      - name: Prepare isolated test database
+        run: |
+          docker exec javaverse-postgres psql -U javaverse -d postgres -c "CREATE DATABASE javaverse_test;" || true
+          docker exec javaverse-postgres psql -U javaverse -d javaverse_test -c "CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS vector;"
+          DATABASE_URL='postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse_test?schema=public' pnpm --filter @javaverse/db migrate:deploy
+          DATABASE_URL='postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse_test?schema=public' pnpm --filter @javaverse/db seed
 
       - name: Run unit and integration tests
         run: pnpm test
+        env:
+          DATABASE_URL: 'postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse_test?schema=public'
+          NODE_ENV: 'test'
+
+      - name: Verify clean database migration and deterministic seed
+        run: pnpm test:clean-db
+
+      - name: Verify disaster recovery backup and restore drill
+        run: pnpm test:backup-restore
 
       - name: Build production application
         run: pnpm build
+
+      - name: Verify static script hashes cleanliness
+        run: pnpm verify:static-hashes
+
+      - name: Install Playwright browser dependencies
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run focused Playwright browser test suite
+        run: pnpm --filter @javaverse/web exec playwright test test/e2e/auth.spec.ts test/e2e/ask-ai.spec.ts --project=chromium
+        env:
+          NODE_ENV: 'test'
+          DATABASE_URL: 'postgresql://javaverse:javaverse@127.0.0.1:5432/javaverse_test?schema=public'
 
       - name: Run Lighthouse Production Audit
         run: pnpm test:lighthouse
@@ -112,7 +148,7 @@ jobs:
         if: failure()
         run: |
           docker compose -f infra/docker-compose.yml ps
-          docker compose -f infra/docker-compose.yml logs
+          docker compose -f infra/docker-compose.yml logs --no-color minio
 
       - name: Stop CI infrastructure
         if: always()
