@@ -112,3 +112,11 @@ The platform follows a **local-first privacy and isolation model**:
 - **Data Safety Contract:** Explicitly warns in comments and logs that Ctrl+C stops Node.js processes without destroying PostgreSQL containers or Docker volumes.
 - **Verdict on `start-dev.sh`:** **SAFE & CORRECT** for local developer experience.
 
+### 4.3 S3 Object Storage (MinIO) Infrastructure
+- **Container Image:** `cgr.dev/chainguard/minio@sha256:0f9fda72fbc6bd3560ea903aec2ceefa20f6ba82628d67656f37fb370c39ae9c`
+- **Image Provider:** Chainguard distroless image packaging MinIO (AGPL-3.0)
+- **Security & User:** Runs as non-root UID `65532:65532`
+- **Ports:** 9000 (S3 API), 9001 (Web Console)
+- **Readiness Verification:** Checked from host/CI runner via `http://127.0.0.1:9000/minio/health/ready` (distroless image without container-internal curl)
+- **Volume & Persistence:** Named volume `minio_data` mounted at `/data`; future digest updates require explicit testing.
+

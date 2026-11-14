@@ -56,15 +56,18 @@ jobs:
       - name: Run strict type checking
         run: pnpm typecheck
 
+      - name: Pull CI infrastructure images
+        run: docker compose -f infra/docker-compose.yml pull postgres redis-queue redis-cache mailpit minio
+
       - name: Start CI infrastructure
         run: docker compose -f infra/docker-compose.yml up -d postgres redis-queue redis-cache mailpit minio
 
       - name: Wait for CI infrastructure health
         run: |
-          echo "Waiting for services to become healthy..."
+          echo "Waiting for PostgreSQL, Redis, and Mailpit to become healthy..."
           TIMEOUT=60
           ELAPSED=0
-          SERVICES=("javaverse-postgres" "javaverse-redis-queue" "javaverse-redis-cache" "javaverse-mailpit" "javaverse-minio")
+          SERVICES=("javaverse-postgres" "javaverse-redis-queue" "javaverse-redis-cache" "javaverse-mailpit")
 
           while [ $ELAPSED -lt $TIMEOUT ]; do
             ALL_HEALTHY=true
@@ -76,17 +79,27 @@ jobs:
               fi
             done
             if [ "$ALL_HEALTHY" = true ]; then
-              echo "All services healthy after ${ELAPSED}s"
-              exit 0
+              echo "PostgreSQL, Redis, and Mailpit healthy after ${ELAPSED}s"
+              break
             fi
             sleep 2
             ELAPSED=$((ELAPSED + 2))
           done
 
-          echo "ERROR: Timed out waiting for services to become healthy after ${TIMEOUT}s"
-          docker compose -f infra/docker-compose.yml ps
-          docker compose -f infra/docker-compose.yml logs
-          exit 1
+          if [ "$ALL_HEALTHY" != true ]; then
+            echo "ERROR: Timed out waiting for core infrastructure after ${TIMEOUT}s"
+            docker compose -f infra/docker-compose.yml ps
+            docker compose -f infra/docker-compose.yml logs
+            exit 1
+          fi
+
+          echo "Waiting for MinIO readiness on host port 9000..."
+          curl --fail --silent --show-error \
+            --retry 30 \
+            --retry-delay 2 \
+            --retry-connrefused \
+            http://127.0.0.1:9000/minio/health/ready
+          echo "MinIO is ready on port 9000"
 
       - name: Prepare isolated test database
         run: |
@@ -135,7 +148,7 @@ jobs:
         if: failure()
         run: |
           docker compose -f infra/docker-compose.yml ps
-          docker compose -f infra/docker-compose.yml logs
+          docker compose -f infra/docker-compose.yml logs --no-color minio
 
       - name: Stop CI infrastructure
         if: always()

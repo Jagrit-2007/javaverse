@@ -728,3 +728,24 @@ Status: Approved & Implemented
      - Integration suites (`signup.test.ts`, `csrf-ratelimit.test.ts`, `credentials-reliability.test.ts`) assert that signup creates 0 sessions, dispatches no session cookie, and returns `requiresSignIn: true`, followed by an explicit sign-in request that creates exactly 1 session row and returns a valid session cookie.
      - Added integration test verifying that already-authenticated sessions are blocked from creating additional accounts with HTTP 400 `ALREADY_AUTHENTICATED`.
      - End-to-end browser suites (`auth.spec.ts`, `ask-ai.spec.ts`) updated across all 188 browser scenarios to execute the decoupled `signup -> /auth/login?created=1 -> login -> /dashboard` sequence.
+
+### Decision 37: Chainguard Distroless MinIO Container Image with Digest Pinning for CI and Local Development
+
+- **Context:**
+  Clean CI runners in GitHub Actions failed during the infrastructure startup step (`docker compose -f infra/docker-compose.yml up -d`) with `pull access denied for minio/minio: repository does not exist or may require docker login`. Upstream Docker Hub removed or restricted anonymous pulls of `minio/minio:latest`, and alternative public registries such as `quay.io/minio/minio` returned `401 Unauthorized` without credentials. JavaVerse CI must not require commercial Docker Hub entitlements or credentials.
+- **Architectural Requirement:**
+  Use an immutable, publicly pullable, enterprise-secure container image packaging MinIO (AGPL-3.0) pinned by SHA-256 digest, preserving local object persistence and compatible with clean CI runners without authentication.
+- **Approved Solution:**
+  Image: `cgr.dev/chainguard/minio@sha256:0f9fda72fbc6bd3560ea903aec2ceefa20f6ba82628d67656f37fb370c39ae9c`
+- **Key Architectural Decisions & Implementation Details:**
+  1. **Digest-Pinned Distroless Base:**
+     The Chainguard image provides a minimal distroless Wolfi base containing only the MinIO server binary (`/usr/bin/minio`), drastically reducing CVE attack surface.
+  2. **Non-Root Execution (UID 65532:65532):**
+     The container executes as non-root user `65532:65532`. On clean GitHub Actions runners, Docker creates empty named volumes with writable permissions for the container UID. For existing local volumes created under previous root permissions, ownership was migrated safely (`chown -R 65532:65532 /data`) after verified standby backup.
+  3. **Host-Side Readiness Verification:**
+     Because the distroless image lacks a shell (`/bin/sh`), `bash`, `curl`, and `wget`, container-internal `CMD-SHELL` healthchecks fail. The Compose service healthcheck was removed, and readiness is verified from the host / CI runner via HTTP polling:
+     `curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-connrefused http://127.0.0.1:9000/minio/health/ready`.
+  4. **Diagnostic Logging:**
+     CI workflow (`.github/workflows/ci.yml`) pre-pulls images (`docker compose pull`), validates core service health, performs bounded host-side curl readiness checks, and logs MinIO output (`docker compose logs --no-color minio`) upon failure.
+  5. **Operational Governance:**
+     Documented in `OPERATIONS.md`, `LICENSES.md`, `OPEN_SOURCE_READINESS_AUDIT.md`, and `ENVIRONMENT_AND_RUNTIME_AUDIT.md`. Any future digest update requires explicit testing of non-root permissions and API readiness.

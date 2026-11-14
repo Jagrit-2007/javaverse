@@ -991,3 +991,28 @@ PASS — all criteria verified and passing across all canonical unit, integratio
    - `apps/web/test/e2e/auth.spec.ts`: 32/32 tests passed across Chromium and Firefox.
    - Complete Playwright Browser Suite: 188/188 tests passed (`pnpm --filter @javaverse/web test:e2e`).
    - Monorepo Unit & Integration Suite: 249/249 tests passed in `@javaverse/web`, 100% across all packages.
+
+---
+
+## Phase S Checkpoint: CI Infrastructure MinIO Container Remediation
+
+PASS — all criteria verified and passing across infrastructure, unit, integration, and security checks.
+
+1. **Problem Statement & Root Cause**:
+   - Clean GitHub Actions runners failed during CI infrastructure startup with `pull access denied for minio/minio`.
+   - `minio/minio:latest` is no longer anonymously pullable from Docker Hub.
+   - Local environments previously succeeded due to cached images.
+
+2. **Remediation & Architecture**:
+   - Pinned Compose image in `infra/docker-compose.yml` to approved Chainguard distroless MinIO image: `cgr.dev/chainguard/minio@sha256:0f9fda72fbc6bd3560ea903aec2ceefa20f6ba82628d67656f37fb370c39ae9c`.
+   - Removed container-internal curl healthcheck (incompatible with distroless container lacking shell/curl).
+   - Added host-side HTTP readiness check in `.github/workflows/ci.yml` targeting `http://127.0.0.1:9000/minio/health/ready` with `--retry 30 --retry-delay 2 --retry-connrefused`.
+   - Added explicit `docker compose pull` step and failure diagnostic logs in CI.
+   - Migrated existing local `infra_minio_data` volume ownership to UID `65532:65532` after verified backup (`infra_minio_data_backup`); 100% of existing objects preserved.
+   - Updated licenses (`LICENSES.md`), operational runbook (`docs/runbooks/OPERATIONS.md`), and dossier audit documents.
+
+3. **Verification**:
+   - API readiness endpoint `http://127.0.0.1:9000/minio/health/ready`: HTTP 200 OK.
+   - Web console endpoint `http://127.0.0.1:9001`: HTTP 200 OK.
+   - Upload integration tests: `pnpm --filter @javaverse/web test test/integration/uploads.test.ts` passed 4/4 (100%).
+   - Monorepo checks: format, lint, typecheck, unit/integration tests, clean-db test, static-hashes, and gitleaks passed.

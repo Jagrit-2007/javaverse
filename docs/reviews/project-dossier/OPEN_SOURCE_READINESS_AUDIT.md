@@ -52,7 +52,7 @@ Public source visibility does not grant reuse, modification, distribution, or ho
 ### 3.2 Third-Party Dependency License Compatibility
 - Direct dependencies are predominantly permissive (`MIT`, `Apache-2.0`, `ISC`, `BSD-3-Clause`).
 - Infrastructure container images include:
-  - `minio/minio:latest`: AGPL-3.0 (used strictly as an independent service container via network APIs).
+  - `cgr.dev/chainguard/minio@sha256:0f9fda72fbc6bd3560ea903aec2ceefa20f6ba82628d67656f37fb370c39ae9c`: AGPL-3.0 (MinIO packaged in Chainguard distroless image, used strictly as an independent service container via network APIs).
   - `clamav/clamav:stable`: GPL-2.0 (optional container service).
   - `pgvector/pgvector:pg17`: PostgreSQL / Apache-2.0.
   - `redis:7-alpine`: BSD-3-Clause.

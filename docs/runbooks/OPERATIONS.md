@@ -44,7 +44,7 @@
 - **Redis Queue (`redis:7-alpine`, port 6379)**: BullMQ durable job queue for asynchronous processing.
 - **Redis Cache (`redis:7-alpine`, port 6380)**: Ephemeral rate limiting, token limits, and AI session caches.
 - **Mailpit (`axllent/mailpit`, ports 1025 / 8025)**: Local SMTP capture server for testing transactional verification and password-reset emails.
-- **MinIO (`minio/minio`, ports 9000 / 9001)**: S3-compatible private object storage used for quarantined upload processing.
+- **MinIO (`cgr.dev/chainguard/minio@sha256:0f9fda72fbc6bd3560ea903aec2ceefa20f6ba82628d67656f37fb370c39ae9c`, ports 9000 / 9001)**: Distroless, digest-pinned S3-compatible private object storage (Chainguard image, MinIO AGPL-3.0) used for quarantined upload processing. Readiness is verified from host/CI runner. Future digest updates require explicit testing.
 
 ---
 
